@@ -69,6 +69,10 @@ public class HealthCheckHandlerImpl implements HealthCheckHandler {
 
   @Override
   public void handle(RoutingContext rc) {
+    if (hasHiddenPathSeparator(rc.normalizedPath())) {
+      rc.fail(400);
+      return;
+    }
     // ensure that we get the right offset to the router, either root or sub-router
     String path = Utils.pathOffset(rc.normalizedPath(), rc);
 
@@ -108,6 +112,26 @@ public class HealthCheckHandlerImpl implements HealthCheckHandler {
     } else {
       healthChecks.checkStatus(id, healthReportHandler(rc));
     }
+  }
+
+  private static boolean hasHiddenPathSeparator(String path) {
+    for (int i = 0; i < path.length(); i++) {
+      char c = path.charAt(i);
+      if (c == '\\') {
+        return true;
+      }
+      if (c == '%') {
+        int j = i + 1;
+        // skip the encoded '%' of a double encoded separator
+        if (path.regionMatches(j, "25", 0, 2)) {
+          j += 2;
+        }
+        if (path.regionMatches(true, j, "2F", 0, 2) || path.regionMatches(true, j, "5C", 0, 2)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private Handler<AsyncResult<CheckResult>> healthReportHandler(RoutingContext rc) {
